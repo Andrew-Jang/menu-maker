@@ -168,13 +168,31 @@ const TPLS = {
 
 const it = (name, price, desc = '', best = false) => ({id: uid(), name, price, desc, best, img: '', x: 50, y: 50, z: 100, r: 78});
 const base = {v: 2, shop: '', sub: '', foot: '', w: 210, h: 297, ...TPLS.grill[1], cols: 0, text: 100, photo: 100, title: 100, won: 'won', bgImg: '', veil: 60, secs: []};
-const sample = () => ({...base, shop: '우리식당', sub: '매일 아침 직접 끓입니다',
-  foot: '원산지: 쌀·김치(국내산), 돼지고기(국내산), 소고기(호주산)',
+/* 처음 열었을 때 보이는 예시. 사진은 photos 폴더 (모두 CC0, 위키미디어 공용) */
+const eg = (k, name, price, desc, best, x, y, z, r) => ({...it(name, price, desc, best), img: 'eg' + k, x, y, z, r});
+const sample = () => ({...base, shop: '우리숯불갈비', sub: '참숯에 굽는 고기 전문점',
+  foot: '원산지: 돼지고기·쌀·김치(국내산), 소고기(호주산)   영업시간 11:30~22:00',
   secs: [
+    {id: uid(), name: '고기', brk: false, items: [
+      eg('galbi', '양념갈비', '32000', '과일 양념에 이틀 재운 갈비', true, 100, 50, 100, 66),
+      eg('samgyeopsal', '삼겹살', '16000', '두툼하게 썬 국내산 삼겹살', false, 62, 58, 123, 73),
+      eg('galbijjim', '매운갈비찜', '28000', '매콤하게 졸인 갈비', true, 50, 100, 100, 58),
+      eg('tteokgalbi', '떡갈비', '18000', '손으로 다져 구운 갈비', false, 0, 80, 143, 75)]},
     {id: uid(), name: '식사', brk: false, items: [
-      it('김치찌개', '9000', '돼지고기를 넣고 푹 끓인 찌개', true), it('된장찌개', '9000', '집된장과 두부, 애호박'),
-      it('제육볶음', '11000', '매콤한 양념, 쌈채소 포함'), it('소불고기', '14000', '달콤한 간장 양념')]},
-    {id: uid(), name: '음료·주류', brk: false, items: [it('소주', '5000'), it('맥주', '5000'), it('막걸리', '5000'), it('콜라·사이다', '2000')]}]});
+      eg('bulgogi', '뚝배기불고기', '12000', '당면과 버섯을 넣은 불고기', false, 50, 31, 115, 72),
+      eg('doenjang', '된장찌개', '9000', '두부와 채소를 듬뿍', false, 53, 39, 149, 73),
+      eg('spicy', '얼큰찌개', '9500', '칼칼하게 끓인 찌개', false, 100, 100, 109, 58),
+      eg('naengmyeon', '물냉면', '10000', '살얼음 육수', false, 38, 48, 117, 95),
+      eg('samgyetang', '삼계탕', '17000', '인삼과 대추를 넣은 영계', true, 50, 85, 145, 94)]},
+    {id: uid(), name: '주류', brk: false, items: [it('소주', '5000'), it('맥주', '5000'), it('막걸리', '6000'), it('음료수', '2000')]}]});
+async function egPhotos() {              // 예시 사진 불러오기. 안 되면 빈 접시로 보임
+  const ids = [...used(doc)].filter(id => id.startsWith('eg') && !imgs[id]); if (!ids.length) return;
+  await Promise.all(ids.map(async id => { try {
+    const q = await fetch(`photos/${id.slice(2)}.jpg`); if (!q.ok) return; const b = await q.blob();
+    const url = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(b); });
+    await putImg(id, url); storeImg(id, url); } catch {} }));
+  miniC.clear(); panes(); draw();
+}
 const blank = () => ({...base, secs: [{id: uid(), name: '메뉴', brk: false, items: []}]});
 
 let doc = sample(), imgs = {};           // imgs: 사진 id -> dataURL
@@ -565,7 +583,7 @@ const soft = () => mix(doc.bg, doc.ink, dark() ? .78 : .74);
 /* 메뉴 하나: {h, draw(g,x,y)} */
 const textual = s => { const i = doc.secs.findIndex(q => q.id === s.id); return doc.lay === 'list' || !s.items.some(m => m.img) && (i > 0 || doc.secs.some(q => q.items.some(m => m.img))); };
 let below = false;                       // 접시 배치: 하나라도 가격이 옆에 안 들어가면 모두 아래로
-const tight = (m, a, W, tw = 0) => { const p = price(m.price); return p && wid(face(), p, a) + a * .5 + tw + Math.min(wid(face(), m.name || ' ', a), a * 5) > W; };
+const tight = (m, a, W, tw = 0) => { const p = price(m.price); return p && wid(face(), p, a) + a * .65 + tw + Math.min(wid(face(), m.name || ' ', a), a * 9) > W; };
 function cell(m, u, w, lay = doc.lay) {
   const T = doc.text / 100, P = doc.photo / 100, a = u * T, d = a * .6, B = face(), L = light(), p = price(m.price);
   const line = (g, x, y, w, o = .45) => { g.fillStyle = mix(doc.bg, doc.ink, o); g.fillRect(x, y, w, Math.max(a * .028, .12)); };
@@ -629,6 +647,8 @@ function plan(secs) {
   const tryAt = (u, c) => {
     let side = hero && !flow && W > H * 1.2 && hd !== 'tall' ? W * .36 - m : 0, gx = side ? W * .36 + m * .5 : p.x, gw = side ? W - m - gx : p.w, gap = u * (flow ? 1.9 : 1.1), cw = (gw - gap * (c - 1)) / c, P = doc.photo / 100, tt = doc.text / 100, E = [];
     if (doc.lay === 'plate' ? cw < u * (6.6 * P + .9 + 7.6 * tt) : doc.lay === 'list' ? cw < u * tt * 8.5 : u * 6.6 * P > cw * 1.02 && c > 1) return null;
+    // 글씨만: 이름과 가격이 한 줄에 들어갈 때까지 조금 줄임
+    if (doc.lay === 'list' && u > S * .021 && all.some(q => tight(q, u * tt, cw, q.best ? u * tt * 1.75 : 0))) return null;
     const out = [];
     if (flow) {
       below = doc.lay === 'plate' && ss.some(s => !textual(s) && s.items.some(q => tight(q, u * tt, cw - u * (6.6 * P + .9))));
@@ -883,7 +903,7 @@ addEventListener('pagehide', () => { if (saveT) saveNow(); });
     }
   } catch { $('saved').textContent = '저장 안 됨. 파일로 보관하세요'; }
   $('undo').disabled = $('redo').disabled = true;
-  panes(); draw();
+  panes(); draw(); egPhotos();
 })();
 }
 </script>
